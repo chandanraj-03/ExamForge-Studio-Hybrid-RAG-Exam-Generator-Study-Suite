@@ -1,0 +1,10 @@
+# Virtual environment & Python cache
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Secrets & local runtime output (NEVER commit API keys)
+.env
+*.env
+output/

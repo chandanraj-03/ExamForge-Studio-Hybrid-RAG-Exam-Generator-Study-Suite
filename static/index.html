@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Exam Paper Generator (Hybrid RAG)</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --card: #161b22;
+      --card-border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #2f81f7;
+      --accent-hover: #1f6feb;
+      --success: #238636;
+      --warn: #d29922;
+      --danger: #f85149;
+      --surface: #0d1117;
+      --surface-alt: #21262d;
+      --answer-color: #3fb950;
+    }
+    body.light {
+      --bg: #f6f8fa;
+      --card: #ffffff;
+      --card-border: #d0d7de;
+      --text: #1f2328;
+      --muted: #656d76;
+      --accent: #0969da;
+      --accent-hover: #0550ae;
+      --success: #1a7f37;
+      --surface: #f6f8fa;
+      --surface-alt: #eaeef2;
+      --answer-color: #116329;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 1.25rem 1.25rem 2rem;
+    }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .header-bar {
+      display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;
+      margin-bottom: 1.25rem; padding: 0.9rem 1.2rem;
+      background: var(--card); border: 1px solid var(--card-border); border-radius: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 0.75rem; }
+    .logo {
+      width: 36px; height: 36px; border-radius: 8px;
+      background: var(--accent);
+      display: grid; place-items: center; color: white;
+    }
+    .header-bar h1 { font-size: 1.35rem; margin: 0 0 0.2rem; letter-spacing: -0.02em; }
+    .header-bar p { color: var(--muted); margin: 0; font-size: 0.84rem; }
+    .settings-trigger { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; }
+    .badge { font-size: 0.75rem; padding: 0.32rem 0.7rem; border-radius: 999px; font-weight: 600; }
+    .badge-ok { background: rgba(26, 127, 55, 0.14); color: #3fb950; border: 1px solid rgba(63, 185, 80, 0.35); }
+    .badge-req { background: rgba(248, 81, 73, 0.14); color: #f85149; border: 1px solid rgba(248, 81, 73, 0.35); }
+    body.light .badge-ok { color: #116329; background: rgba(26, 127, 55, 0.1); }
+    body.light .badge-req { color: #cf222e; background: rgba(207, 34, 46, 0.1); }
+
+    .grid { display: grid; grid-template-columns: 380px 1fr; gap: 1.35rem; align-items: start; }
+    @media (max-width: 920px) { .grid { grid-template-columns: 1fr; } }
+    .sidebar { position: sticky; top: 1rem; }
+    @media (max-width: 920px) { .sidebar { position: static; } }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 0.32rem; font-weight: 500; }
+    input[type="text"], input[type="password"], input[type="number"], select {
+      width: 100%; padding: 0.6rem 0.75rem; border-radius: 9px;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: var(--surface);
+      color: var(--text); font-size: 0.88rem; margin-bottom: 0.85rem;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18); }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.65rem; }
+
+    .file-drop {
+      border: 1.5px dashed var(--card-border); border-radius: 10px;
+      padding: 1rem; text-align: center; cursor: pointer; margin-bottom: 0.75rem;
+      background: var(--surface); color: var(--text); transition: border-color 0.2s, background 0.2s;
+    }
+    .file-drop:hover, .file-drop.dragover {
+      border-color: var(--accent); background: var(--surface-alt);
+    }
+    .file-drop input { display: none; }
+    .file-name { font-size: 0.8rem; color: var(--accent); margin-top: 0.4rem; word-break: break-word; font-weight: 500; }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.9rem; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      background: var(--surface); border: 1px solid var(--card-border); color: var(--text);
+      padding: 0.34rem 0.65rem; border-radius: 8px; font-size: 0.79rem; cursor: pointer; user-select: none;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .chip:hover { border-color: var(--accent); background: var(--surface-alt); }
+    .chip input { accent-color: var(--accent); margin: 0; }
+
+    button {
+      width: 100%; padding: 0.68rem 1rem; border: none; border-radius: 8px;
+      background: var(--accent);
+      color: white; font-weight: 600; font-size: 0.9rem; cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+    }
+    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-secondary {
+      width: auto; background: var(--surface-alt); border: 1px solid var(--card-border);
+      color: var(--text); padding: 0.46rem 0.85rem; font-size: 0.8rem; box-shadow: none;
+    }
+    .btn-secondary:hover:not(:disabled) { background: rgba(51, 65, 85, 0.95); transform: none; box-shadow: none; }
+    .btn-export {
+      width: auto; background: var(--success); padding: 0.46rem 0.82rem;
+      font-size: 0.79rem; text-decoration: none; color: white; border-radius: 8px; font-weight: 600; display: inline-block;
+    }
+    .btn-export.alt { background: #0284c7; }
+    .btn-export.doc { background: #6366f1; }
+
+    .tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; border-bottom: 1px solid var(--card-border); padding-bottom: 0.75rem; }
+    .tab-btn { width: auto; background: transparent; border: 1px solid rgba(148, 163, 184, 0.22); color: var(--muted); padding: 0.45rem 0.95rem; font-size: 0.84rem; }
+    .tab-btn.active { background: var(--accent); border-color: var(--accent); color: white; }
+
+    .toolbar {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+      gap: 0.75rem; margin-bottom: 1rem; padding-bottom: 0.85rem; border-bottom: 1px solid var(--card-border);
+    }
+    .metrics-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.65rem; margin-bottom: 1rem; }
+    .metric-pill {
+      background: var(--surface); border: 1px solid var(--card-border); border-radius: 10px; padding: 0.6rem 0.8rem;
+    }
+    .metric-pill span { display: block; font-size: 0.72rem; color: var(--muted); margin-bottom: 0.15rem; }
+    .metric-pill strong { font-size: 1rem; color: var(--text); }
+
+    .section-title {
+      font-size: 1.02rem; font-weight: 600; color: var(--accent); margin: 1.25rem 0 0.7rem;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .question-box {
+      background: var(--surface); border: 1px solid var(--card-border); border-radius: 12px;
+      padding: 0.95rem 1.05rem; margin-bottom: 0.75rem; transition: border-color 0.2s;
+    }
+    .question-box:hover { border-color: rgba(99, 102, 241, 0.4); }
+    .q-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; }
+    .q-header p { margin: 0 0 0.35rem; line-height: 1.55; flex: 1; font-size: 0.94rem; }
+    .q-actions { display: flex; gap: 0.35rem; flex-shrink: 0; }
+    .btn-regen {
+      width: auto; padding: 0.28rem 0.58rem; font-size: 0.73rem; border-radius: 6px;
+      background: var(--surface-alt); border: 1px solid var(--card-border); color: var(--text);
+    }
+    .options { margin: 0.4rem 0 0 1.1rem; padding: 0; list-style: none; color: var(--text); opacity: 0.9; font-size: 0.9rem; }
+    .options li { margin-bottom: 0.22rem; }
+    .answer {
+      margin-top: 0.55rem; padding-top: 0.55rem; border-top: 1px dashed var(--card-border);
+      color: var(--answer-color); font-size: 0.86rem; display: none; white-space: pre-line; line-height: 1.55;
+    }
+    .show-answers .answer { display: block; }
+    .source-tag {
+      margin-top: 0.5rem; font-size: 0.76rem; color: var(--muted);
+      background: var(--surface-alt); padding: 0.4rem 0.65rem; border-radius: 8px;
+    }
+
+    .loader-box { display: none; text-align: center; padding: 3rem 1.5rem; color: var(--muted); }
+    .progress-wrap { max-width: 440px; margin: 1rem auto 0.6rem; background: var(--surface-alt); border-radius: 999px; height: 10px; overflow: hidden; border: 1px solid var(--card-border); }
+    .progress-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.4s ease; }
+    .progress-meta { font-size: 0.84rem; font-weight: 600; color: var(--text); margin-bottom: 0.35rem; }
+    .spinner {
+      width: 38px; height: 38px; border: 3px solid rgba(99, 102, 241, 0.2); border-top-color: var(--accent);
+      border-radius: 50%; margin: 0 auto 1rem; animation: spin 0.85s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .empty-state { text-align: center; color: var(--muted); padding: 3.5rem 1rem; line-height: 1.6; }
+    .error { color: #fca5a5; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); padding: 0.75rem; border-radius: 9px; margin-top: 0.85rem; font-size: 0.86rem; }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.75); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; padding: 1rem; z-index: 50; }
+    .modal-backdrop.open { display: flex; }
+    .modal { width: 100%; max-width: 480px; }
+    .history-item { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.75rem; border: 1px solid var(--card-border); border-radius: 10px; background: rgba(2, 6, 23, 0.6); margin-bottom: 0.55rem; }
+
+    .chat-box { height: 420px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem; padding: 0.85rem; background: var(--surface); border: 1px solid var(--card-border); border-radius: 10px; margin-bottom: 0.65rem; }
+    .msg { max-width: 85%; padding: 0.68rem 0.9rem; border-radius: 10px; font-size: 0.89rem; line-height: 1.5; white-space: pre-wrap; }
+    .msg.user { align-self: flex-end; background: var(--accent); color: white; }
+    .msg.bot { align-self: flex-start; background: var(--surface-alt); color: var(--text); border: 1px solid var(--card-border); }
+    .chat-sources { margin-top: 0.45rem; font-size: 0.74rem; color: var(--muted); border-top: 1px dashed var(--card-border); padding-top: 0.4rem; }
+    .starter-prompts { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.65rem; }
+    .starter-chip { background: var(--surface-alt); border: 1px solid var(--card-border); color: var(--text); font-size: 0.76rem; padding: 0.3rem 0.65rem; border-radius: 999px; cursor: pointer; width: auto; }
+    .starter-chip:hover { border-color: var(--accent); }
+    .chat-input-row { display: flex; gap: 0.5rem; }
+    .chat-input-row input { margin: 0; flex: 1; }
+    .chat-input-row button { width: auto; padding: 0.58rem 1.15rem; }
+    .mindmap-stage { background: var(--surface); border: 1px solid var(--card-border); border-radius: 10px; padding: 1rem; min-height: 360px; overflow: auto; display: flex; align-items: center; justify-content: center; }
+    .flashcard-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0.9rem; }
+    .flashcard { perspective: 1000px; height: 190px; cursor: pointer; }
+    .flashcard-inner { position: relative; width: 100%; height: 100%; transition: transform 0.5s; transform-style: preserve-3d; }
+    .flashcard.flipped .flashcard-inner { transform: rotateY(180deg); }
+    .flashcard-front, .flashcard-back {
+      position: absolute; inset: 0; backface-visibility: hidden; border-radius: 10px; padding: 1rem;
+      display: flex; flex-direction: column; justify-content: space-between;
+      border: 1px solid var(--card-border); overflow-y: auto;
+    }
+    .flashcard-front { background: var(--surface); color: var(--text); }
+    .flashcard-back { background: var(--surface-alt); color: var(--text); transform: rotateY(180deg); border-color: var(--accent); }
+    .fc-topic { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); font-weight: 700; }
+    .fc-body { font-size: 0.88rem; line-height: 1.45; margin: 0.35rem 0; }
+    .fc-hint { font-size: 0.72rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header-bar">
+      <div class="brand">
+        <div class="logo">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        </div>
+        <div>
+          <h1>ExamForge Studio</h1>
+          <p>Document-Grounded Exam Generator • Q&A • Mind Maps • Flashcards</p>
+        </div>
+      </div>
+      <div class="settings-trigger">
+        <span id="apiBadge" class="badge badge-req">API Key Required</span>
+        <button type="button" class="btn-secondary" id="themeToggleBtn">Light Mode</button>
+        <button type="button" class="btn-secondary" id="openHistoryBtn">History</button>
+        <button type="button" class="btn-secondary" id="openSettingsBtn">Settings</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <form id="examForm" class="card sidebar">
+        <label>Study Materials (PDF, PPTX, DOCX — Multi-file)</label>
+        <div class="file-drop" id="fileDrop">
+          <span>Drag & drop or click to choose PDF, PPTX, or DOCX</span>
+          <input type="file" id="pdfInput" accept=".pdf,.pptx,.docx" multiple required />
+          <div class="file-name" id="fileName">No files selected</div>
+        </div>
+        <div id="previewBar" style="display:none; gap:0.5rem; margin:-0.2rem 0 0.85rem; align-items:center;">
+          <select id="previewFileSelect" style="margin:0; flex:1;"></select>
+          <button type="button" class="btn-secondary" id="viewDocBtn" style="white-space:nowrap;">View Doc</button>
+        </div>
+
+        <label for="examTitle">Exam Title</label>
+        <input type="text" id="examTitle" value="AI-Generated Examination Paper" />
+
+        <div class="row-2">
+          <div>
+            <label for="institution">Institution</label>
+            <input type="text" id="institution" placeholder="e.g. XYZ University" />
+          </div>
+          <div>
+            <label for="courseCode">Course Code</label>
+            <input type="text" id="courseCode" placeholder="e.g. CS-405" />
+          </div>
+        </div>
+
+        <div class="row-2">
+          <div>
+            <label for="duration">Duration</label>
+            <input type="text" id="duration" value="2 Hours" />
+          </div>
+          <div>
+            <label for="qPerType">Questions / Section</label>
+            <div style="display:flex; gap:0.4rem; align-items:center; margin-bottom:0.85rem;">
+              <input type="number" id="qPerType" min="1" max="20" value="5" style="margin:0; flex:1;" />
+              <label class="chip" style="margin:0; white-space:nowrap;" title="Auto-scale across full document">
+                <input type="checkbox" id="autoQCheck" /> Auto
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <label for="topicFilter">Topic / Chapter Focus (Optional)</label>
+        <input type="text" id="topicFilter" placeholder="e.g. Neural Networks, Backpropagation" />
+
+        <label for="difficulty">Difficulty (Bloom's Taxonomy)</label>
+        <select id="difficulty">
+          <option value="Normal">Normal (Remembering & Understanding)</option>
+          <option value="Difficult" selected>Difficult (Applying & Analyzing)</option>
+          <option value="Nightmare">Nightmare (Evaluating & Creating)</option>
+        </select>
+
+        <label>Question Types & Marks</label>
+        <div class="chips">
+          <label class="chip"><input type="checkbox" name="qtype" value="MCQ" checked /> MCQ (1m)</label>
+          <label class="chip"><input type="checkbox" name="qtype" value="True/False" /> T/F (1m)</label>
+          <label class="chip"><input type="checkbox" name="qtype" value="Fill in the Blanks" /> Blanks (1m)</label>
+          <label class="chip"><input type="checkbox" name="qtype" value="Short Answer" checked /> Short (3m)</label>
+          <label class="chip"><input type="checkbox" name="qtype" value="Descriptive" /> Long (5m)</label>
+        </div>
+
+        <button type="submit" id="submitBtn">Generate Exam Paper</button>
+        <div id="errorBox" class="error" style="display:none;"></div>
+      </form>
+
+      <div class="card show-answers" id="outputCard">
+        <div class="tabs">
+          <button type="button" class="tab-btn active" id="tabExamBtn">Exam Paper</button>
+          <button type="button" class="tab-btn" id="tabChatBtn">Doc Q&A Chat</button>
+          <button type="button" class="tab-btn" id="tabMindmapBtn">Mind Map</button>
+          <button type="button" class="tab-btn" id="tabFlashcardsBtn">Flashcards</button>
+        </div>
+
+        <div id="examPanel">
+          <div class="empty-state" id="emptyState">
+            Upload one or more <strong>PDF, PPTX, or DOCX</strong> files and click <strong>Generate Exam Paper</strong>,<br/>
+            or switch to <strong>Doc Q&A Chat</strong> to ask questions about your documents.
+          </div>
+          <div class="loader-box" id="loaderBox">
+            <div class="spinner"></div>
+            <div class="progress-meta" id="progressText">Initializing pipeline... (0%)</div>
+            <div class="progress-wrap"><div class="progress-fill" id="progressFill"></div></div>
+            <small id="progressSub">Extracting text & building FAISS vector index</small>
+          </div>
+          <div id="resultArea" style="display:none;">
+            <div class="toolbar">
+              <div>
+                <h2 id="resTitle" style="margin:0; font-size:1.2rem;"></h2>
+                <small id="resMeta" style="color:var(--muted);"></small>
+              </div>
+              <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+                <button type="button" class="btn-secondary" id="toggleAnsBtn">Hide Answers</button>
+                <button type="button" class="btn-secondary" id="saveOutputBtn">Save Output (.json)</button>
+                <a id="studentPdfLink" class="btn-export alt" href="#" target="_blank">Student PDF</a>
+                <a id="teacherPdfLink" class="btn-export" href="#" target="_blank">Teacher Key PDF</a>
+                <a id="docxLink" class="btn-export doc" href="#" target="_blank">Word (.docx)</a>
+              </div>
+            </div>
+            <div class="metrics-bar" id="metricsBar"></div>
+            <div id="sectionsContainer"></div>
+          </div>
+        </div>
+
+        <div id="chatPanel" style="display:none;">
+          <div class="chat-box" id="chatBox">
+            <div class="msg bot">Upload one or more documents on the left, then ask me any question about their content!</div>
+          </div>
+          <div class="starter-prompts">
+            <button type="button" class="starter-chip" onclick="usePrompt('Summarize the main topics in this document.')">Summarize main topics</button>
+            <button type="button" class="starter-chip" onclick="usePrompt('List the key definitions and formulas.')">Key definitions</button>
+            <button type="button" class="starter-chip" onclick="usePrompt('Explain the most important concept with an example.')">Explain with example</button>
+          </div>
+          <form id="chatForm" class="chat-input-row">
+            <input type="text" id="chatInput" placeholder="Ask a question about your uploaded document(s)..." required />
+            <button type="submit" id="chatSendBtn">Ask</button>
+          </form>
+        </div>
+
+        <div id="mindmapPanel" style="display:none;">
+          <div class="toolbar">
+            <span style="color:var(--muted); font-size:0.86rem;">Generate a visual Mermaid Mind Map summarizing your uploaded document(s).</span>
+            <div style="display:flex; gap:0.45rem;">
+              <button type="button" class="btn-secondary" id="copyMindmapBtn" style="display:none;">Copy Mermaid</button>
+              <button type="button" class="btn-secondary" id="downloadSvgBtn" style="display:none;">Download SVG</button>
+              <button type="button" id="genMindmapBtn" style="width:auto; padding:0.48rem 1rem;">Generate Mind Map</button>
+            </div>
+          </div>
+          <div class="mindmap-stage" id="mindmapStage">
+            <span style="color:var(--muted);">Upload document(s) on the left and click <strong>Generate Mind Map</strong>.</span>
+          </div>
+        </div>
+
+        <div id="flashcardsPanel" style="display:none;">
+          <div class="toolbar">
+            <div style="display:flex; align-items:center; gap:0.5rem;">
+              <label for="fcCount" style="margin:0;">Cards:</label>
+              <input type="number" id="fcCount" min="4" max="20" value="10" style="width:70px; margin:0;" />
+            </div>
+            <button type="button" id="genFlashcardsBtn" style="width:auto; padding:0.48rem 1rem;">Generate Flashcards</button>
+          </div>
+          <div id="flashcardsContainer" class="flashcard-grid">
+            <div style="color:var(--muted); grid-column:1/-1; text-align:center; padding:2.5rem 1rem;">
+              Upload document(s) on the left and click <strong>Generate Flashcards</strong>. Click any card to flip it!
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="card modal">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+        <h2 style="margin:0; font-size:1.15rem;">API & Model Settings</h2>
+        <button type="button" class="btn-secondary" id="closeSettingsBtn">Close</button>
+      </div>
+      <form id="settingsForm">
+        <label for="settingsApiKey">API Key (Groq gsk_, OpenRouter sk-or-, or xAI xai-)</label>
+        <input type="password" id="settingsApiKey" placeholder="Leave blank to keep existing key" />
+        <label for="settingsModel">Model Override (Optional)</label>
+        <select id="settingsModel">
+          <option value="">Auto (Recommended per provider)</option>
+          <option value="llama-3.3-70b-versatile">Groq: llama-3.3-70b-versatile</option>
+          <option value="meta-llama/llama-3.3-70b-instruct">OpenRouter: llama-3.3-70b-instruct</option>
+          <option value="openai/gpt-4o-mini">OpenRouter: openai/gpt-4o-mini</option>
+          <option value="google/gemini-2.0-flash-001">OpenRouter: gemini-2.0-flash-001</option>
+          <option value="grok-3-mini">xAI: grok-3-mini</option>
+        </select>
+        <button type="submit">Save Settings</button>
+        <div id="settingsMsg" style="margin-top:0.75rem; font-size:0.85rem; display:none;"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- History Modal -->
+  <div class="modal-backdrop" id="historyModal">
+    <div class="card modal" style="max-width:600px; max-height:80vh; overflow:auto;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; gap:0.5rem; flex-wrap:wrap;">
+        <h2 style="margin:0; font-size:1.15rem;">Saved Exam Papers</h2>
+        <div style="display:flex; gap:0.4rem;">
+          <button type="button" class="btn-secondary" id="exportHistoryBtn">Export History</button>
+          <button type="button" class="btn-secondary" id="clearHistoryBtn">Clear</button>
+          <button type="button" class="btn-secondary" id="closeHistoryBtn">Close</button>
+        </div>
+      </div>
+      <div id="historyList">Loading...</div>
+    </div>
+  </div>
+
+  <!-- Document Viewer Modal -->
+  <div class="modal-backdrop" id="pdfModal">
+    <div class="card" style="width:100%; max-width:900px; height:85vh; display:flex; flex-direction:column;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+        <h2 id="pdfModalTitle" style="margin:0; font-size:1.1rem;">Uploaded Document</h2>
+        <button type="button" class="btn-secondary" id="closePdfBtn">Close</button>
+      </div>
+      <iframe id="pdfViewer" style="flex:1; width:100%; border:1px solid #374151; border-radius:8px; background:#0f172a; display:none;"></iframe>
+      <pre id="textViewer" style="flex:1; overflow:auto; margin:0; padding:1rem; border:1px solid #374151; border-radius:8px; background:#0f172a; color:#e5e7eb; white-space:pre-wrap; font-family:inherit; font-size:0.9rem; line-height:1.5; display:none;"></pre>
+    </div>
+  </div>
+
+  <script>
+    const fileDrop = document.getElementById("fileDrop");
+    const pdfInput = document.getElementById("pdfInput");
+    const fileName = document.getElementById("fileName");
+    const previewBar = document.getElementById("previewBar");
+    const previewFileSelect = document.getElementById("previewFileSelect");
+    const viewDocBtn = document.getElementById("viewDocBtn");
+    const pdfModal = document.getElementById("pdfModal");
+    const pdfViewer = document.getElementById("pdfViewer");
+    const textViewer = document.getElementById("textViewer");
+    const pdfModalTitle = document.getElementById("pdfModalTitle");
+    const form = document.getElementById("examForm");
+    const submitBtn = document.getElementById("submitBtn");
+    const errorBox = document.getElementById("errorBox");
+    const emptyState = document.getElementById("emptyState");
+    const loaderBox = document.getElementById("loaderBox");
+    const resultArea = document.getElementById("resultArea");
+    const outputCard = document.getElementById("outputCard");
+    const toggleAnsBtn = document.getElementById("toggleAnsBtn");
+    const autoQCheck = document.getElementById("autoQCheck");
+    const qPerTypeInput = document.getElementById("qPerType");
+    const apiBadge = document.getElementById("apiBadge");
+    const settingsModal = document.getElementById("settingsModal");
+    const settingsMsg = document.getElementById("settingsMsg");
+    const historyModal = document.getElementById("historyModal");
+    const tabExamBtn = document.getElementById("tabExamBtn");
+    const tabChatBtn = document.getElementById("tabChatBtn");
+    const tabMindmapBtn = document.getElementById("tabMindmapBtn");
+    const tabFlashcardsBtn = document.getElementById("tabFlashcardsBtn");
+    const examPanel = document.getElementById("examPanel");
+    const chatPanel = document.getElementById("chatPanel");
+    const mindmapPanel = document.getElementById("mindmapPanel");
+    const flashcardsPanel = document.getElementById("flashcardsPanel");
+    const chatBox = document.getElementById("chatBox");
+    const chatInput = document.getElementById("chatInput");
+    const chatSendBtn = document.getElementById("chatSendBtn");
+    let currentExamId = null;
+    let lastMermaidCode = "";
+    let progressTimer = null;
+    const chatHistory = [];
+    if (window.mermaid) mermaid.initialize({ startOnLoad: false, theme: "dark" });
+
+    const themeToggleBtn = document.getElementById("themeToggleBtn");
+    function applyTheme(mode) {
+      document.body.classList.toggle("light", mode === "light");
+      themeToggleBtn.textContent = mode === "light" ? "Dark Mode" : "Light Mode";
+      localStorage.setItem("theme_mode", mode);
+    }
+    applyTheme(localStorage.getItem("theme_mode") || "dark");
+    themeToggleBtn.addEventListener("click", () => {
+      applyTheme(document.body.classList.contains("light") ? "dark" : "light");
+    });
+
+    function startProgress() {
+      const fill = document.getElementById("progressFill");
+      const text = document.getElementById("progressText");
+      const sub = document.getElementById("progressSub");
+      const stages = [
+        [15, "Extracting document text & checking FAISS cache..."],
+        [40, "Running Hybrid Retrieval (FAISS + TF-IDF RRF + MMR)..."],
+        [70, "Generating Bloom-aligned questions & detailed answers..."],
+        [90, "Computing ROUGE-L grounding scores & exporting PDF/DOCX..."],
+      ];
+      let pct = 5;
+      fill.style.width = "5%";
+      text.textContent = "Starting pipeline... (5%)";
+      clearInterval(progressTimer);
+      progressTimer = setInterval(() => {
+        if (pct < 92) pct += 3;
+        fill.style.width = pct + "%";
+        const st = stages.slice().reverse().find(s => pct >= s[0]) || stages[0];
+        text.textContent = `Processing... (${pct}%)`;
+        sub.textContent = st[1];
+      }, 650);
+    }
+    function stopProgress() {
+      clearInterval(progressTimer);
+      document.getElementById("progressFill").style.width = "100%";
+      document.getElementById("progressText").textContent = "Complete! (100%)";
+    }
+
+    autoQCheck.addEventListener("change", () => { qPerTypeInput.disabled = autoQCheck.checked; });
+
+    async function checkSettings() {
+      try {
+        const res = await fetch("/api/settings");
+        const data = await res.json();
+        apiBadge.textContent = data.has_api_key ? "API Key Configured" : "API Key Required";
+        apiBadge.className = data.has_api_key ? "badge badge-ok" : "badge badge-req";
+        if (data.model_name) document.getElementById("settingsModel").value = data.model_name;
+      } catch {}
+    }
+    checkSettings();
+
+    function updateFileSelection() {
+      const files = Array.from(pdfInput.files);
+      if (files.length) {
+        fileName.textContent = files.map(f => f.name).join(", ");
+        previewFileSelect.innerHTML = files.map((f, i) => `<option value="${i}">${f.name}</option>`).join("");
+        previewBar.style.display = "flex";
+      } else {
+        fileName.textContent = "No files selected";
+        previewBar.style.display = "none";
+      }
+    }
+
+    fileDrop.addEventListener("click", () => pdfInput.click());
+    pdfInput.addEventListener("change", updateFileSelection);
+    fileDrop.addEventListener("dragover", (e) => { e.preventDefault(); fileDrop.classList.add("dragover"); });
+    fileDrop.addEventListener("dragleave", () => fileDrop.classList.remove("dragover"));
+    fileDrop.addEventListener("drop", (e) => {
+      e.preventDefault();
+      fileDrop.classList.remove("dragover");
+      if (e.dataTransfer.files.length) {
+        pdfInput.files = e.dataTransfer.files;
+        updateFileSelection();
+      }
+    });
+
+    viewDocBtn.addEventListener("click", async () => {
+      const file = pdfInput.files[Number(previewFileSelect.value || 0)];
+      if (!file) return;
+      pdfModalTitle.textContent = file.name;
+      if (file.name.toLowerCase().endsWith(".pdf")) {
+        textViewer.style.display = "none";
+        pdfViewer.style.display = "block";
+        pdfViewer.src = URL.createObjectURL(file);
+      } else {
+        pdfViewer.style.display = "none";
+        textViewer.style.display = "block";
+        textViewer.textContent = "Extracting document text...";
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/preview-text", { method: "POST", body: fd });
+        const data = await res.json();
+        textViewer.textContent = res.ok ? data.text : (data.detail || "Preview failed.");
+      }
+      pdfModal.classList.add("open");
+    });
+
+    document.getElementById("closePdfBtn").addEventListener("click", () => pdfModal.classList.remove("open"));
+    document.getElementById("openSettingsBtn").addEventListener("click", () => { settingsMsg.style.display = "none"; settingsModal.classList.add("open"); });
+    document.getElementById("closeSettingsBtn").addEventListener("click", () => settingsModal.classList.remove("open"));
+    document.getElementById("closeHistoryBtn").addEventListener("click", () => historyModal.classList.remove("open"));
+
+    document.getElementById("settingsForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData();
+      fd.append("groq_api_key", document.getElementById("settingsApiKey").value.trim());
+      fd.append("model_name", document.getElementById("settingsModel").value);
+      const res = await fetch("/api/settings", { method: "POST", body: fd });
+      const data = await res.json();
+      settingsMsg.style.display = "block";
+      if (res.ok) {
+        settingsMsg.style.color = "#6ee7b7";
+        settingsMsg.textContent = "Settings saved!";
+        document.getElementById("settingsApiKey").value = "";
+        await checkSettings();
+        setTimeout(() => settingsModal.classList.remove("open"), 600);
+      } else {
+        settingsMsg.style.color = "#fca5a5";
+        settingsMsg.textContent = data.detail || "Failed to save.";
+      }
+    });
+
+    toggleAnsBtn.addEventListener("click", () => {
+      outputCard.classList.toggle("show-answers");
+      toggleAnsBtn.textContent = outputCard.classList.contains("show-answers") ? "Hide Answers" : "Show Answers";
+    });
+
+    function switchTab(activeBtn, activePanel) {
+      [tabExamBtn, tabChatBtn, tabMindmapBtn, tabFlashcardsBtn].forEach(b => b.classList.remove("active"));
+      [examPanel, chatPanel, mindmapPanel, flashcardsPanel].forEach(p => p.style.display = "none");
+      activeBtn.classList.add("active");
+      activePanel.style.display = "block";
+    }
+    tabExamBtn.addEventListener("click", () => switchTab(tabExamBtn, examPanel));
+    tabChatBtn.addEventListener("click", () => switchTab(tabChatBtn, chatPanel));
+    tabMindmapBtn.addEventListener("click", () => switchTab(tabMindmapBtn, mindmapPanel));
+    tabFlashcardsBtn.addEventListener("click", () => switchTab(tabFlashcardsBtn, flashcardsPanel));
+
+    document.getElementById("genMindmapBtn").addEventListener("click", async () => {
+      const files = Array.from(pdfInput.files);
+      if (!files.length) { alert("Please select at least one PDF, PPTX, or DOCX file on the left."); return; }
+      const btn = document.getElementById("genMindmapBtn");
+      const stage = document.getElementById("mindmapStage");
+      btn.disabled = true; btn.textContent = "Generating...";
+      stage.innerHTML = `<div class="spinner"></div>`;
+      try {
+        const fd = new FormData();
+        files.forEach(f => fd.append("files", f));
+        fd.append("topic_filter", document.getElementById("topicFilter").value);
+        const res = await fetch("/api/mindmap", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Mind map failed.");
+        lastMermaidCode = data.mermaid;
+        const { svg } = await mermaid.render("mm_" + Date.now(), data.mermaid);
+        stage.innerHTML = svg;
+        document.getElementById("copyMindmapBtn").style.display = "inline-block";
+        document.getElementById("downloadSvgBtn").style.display = "inline-block";
+      } catch (err) {
+        stage.innerHTML = `<div class="error">${err.message}</div>`;
+      } finally {
+        btn.disabled = false; btn.textContent = "Generate Mind Map";
+      }
+    });
+
+    document.getElementById("copyMindmapBtn").addEventListener("click", () => {
+      navigator.clipboard.writeText(lastMermaidCode);
+      const b = document.getElementById("copyMindmapBtn");
+      b.textContent = "Copied!";
+      setTimeout(() => b.textContent = "Copy Mermaid", 1200);
+    });
+
+    document.getElementById("downloadSvgBtn").addEventListener("click", () => {
+      const svg = document.querySelector("#mindmapStage svg");
+      if (!svg) return;
+      const blob = new Blob([svg.outerHTML], { type: "image/svg+xml" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "mindmap.svg";
+      a.click();
+    });
+
+    document.getElementById("genFlashcardsBtn").addEventListener("click", async () => {
+      const files = Array.from(pdfInput.files);
+      if (!files.length) { alert("Please select at least one PDF, PPTX, or DOCX file on the left."); return; }
+      const btn = document.getElementById("genFlashcardsBtn");
+      const container = document.getElementById("flashcardsContainer");
+      btn.disabled = true; btn.textContent = "Generating...";
+      container.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:2rem;"><div class="spinner"></div></div>`;
+      try {
+        const fd = new FormData();
+        files.forEach(f => fd.append("files", f));
+        fd.append("count", document.getElementById("fcCount").value);
+        fd.append("topic_filter", document.getElementById("topicFilter").value);
+        const res = await fetch("/api/flashcards", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Flashcards failed.");
+        container.innerHTML = "";
+        data.cards.forEach((c, idx) => {
+          const card = document.createElement("div");
+          card.className = "flashcard";
+          card.innerHTML = `
+            <div class="flashcard-inner">
+              <div class="flashcard-front">
+                <div class="fc-topic">${c.topic || "Concept"} • #${idx + 1}</div>
+                <div class="fc-body"><strong>${c.front}</strong></div>
+                <div class="fc-hint">Click to flip</div>
+              </div>
+              <div class="flashcard-back">
+                <div class="fc-topic">Answer</div>
+                <div class="fc-body">${c.back}</div>
+                <div class="fc-hint">Click to flip back</div>
+              </div>
+            </div>`;
+          card.addEventListener("click", () => card.classList.toggle("flipped"));
+          container.appendChild(card);
+        });
+      } catch (err) {
+        container.innerHTML = `<div class="error" style="grid-column:1/-1;">${err.message}</div>`;
+      } finally {
+        btn.disabled = false; btn.textContent = "Generate Flashcards";
+      }
+    });
+
+    window.usePrompt = (text) => {
+      chatInput.value = text;
+      chatInput.focus();
+    };
+
+    function groundingColor(score) {
+      if (score >= 70) return "#6ee7b7";
+      if (score >= 45) return "#fcd34d";
+      return "#fca5a5";
+    }
+
+    function renderExam(data) {
+      currentExamId = data.id;
+      document.getElementById("resTitle").textContent = data.title;
+      document.getElementById("resMeta").textContent =
+        `${data.institution ? data.institution + " • " : ""}${data.course_code ? data.course_code + " • " : ""}Difficulty: ${data.difficulty} • Total Marks: ${data.total_marks} • Chunks: ${data.chunks_indexed}`;
+      document.getElementById("studentPdfLink").href = data.student_pdf_url;
+      document.getElementById("teacherPdfLink").href = data.teacher_pdf_url;
+      document.getElementById("docxLink").href = data.docx_url;
+
+      const m = data.metrics || {};
+      document.getElementById("metricsBar").innerHTML = `
+        <div class="metric-pill"><span>Grounding (ROUGE-L+Sem)</span><strong>${m.avg_grounding_pct ?? 0}%</strong></div>
+        <div class="metric-pill"><span>Question Diversity</span><strong>${m.diversity_pct ?? 100}%</strong></div>
+        <div class="metric-pill"><span>Flesch Readability</span><strong>${m.readability_flesch ?? 0}</strong></div>
+        <div class="metric-pill"><span>Retrieval</span><strong style="font-size:0.76rem;">${m.retrieval_mode || "Hybrid RRF+MMR"}</strong></div>
+      `;
+
+      const container = document.getElementById("sectionsContainer");
+      container.innerHTML = "";
+      data.sections.forEach((sec, sIdx) => {
+        const h = document.createElement("div");
+        h.className = "section-title";
+        h.innerHTML = `<span>Section ${sIdx + 1}: ${sec.type}</span><span class="badge badge-ok">${sec.section_marks} Marks</span>`;
+        container.appendChild(h);
+
+        sec.questions.forEach((q, qIdx) => {
+          const box = document.createElement("div");
+          box.className = "question-box";
+          let html = `<div class="q-header"><p><strong>Q${qIdx + 1}.</strong> ${q.question}</p><div class="q-actions">`;
+          html += `<button type="button" class="btn-regen" onclick="copyQA(this, ${sIdx}, ${qIdx})">Copy</button>`;
+          if (currentExamId) {
+            html += `<button type="button" class="btn-regen" onclick="regenQuestion(${sIdx}, ${qIdx}, this)">Regenerate</button>`;
+          }
+          html += `</div></div>`;
+          if (q.options && q.options.length) {
+            html += `<ul class="options">` + q.options.map((o, i) => `<li>${String.fromCharCode(65 + i)}) ${o}</li>`).join("") + `</ul>`;
+          }
+          html += `<div class="answer"><strong>Answer:</strong>\n${q.answer}</div>`;
+          if (q.source) {
+            const gBadge = q.grounding_score !== undefined
+              ? `<span style="color:${groundingColor(q.grounding_score)}; font-weight:600; margin-right:0.5rem;">[Grounding: ${q.grounding_score}%]</span>`
+              : "";
+            html += `<div class="source-tag">${gBadge}<strong>Source:</strong> ${q.source}</div>`;
+          }
+          box.innerHTML = html;
+          container.appendChild(box);
+        });
+      });
+
+      window._lastExam = data;
+      emptyState.style.display = "none";
+      loaderBox.style.display = "none";
+      resultArea.style.display = "block";
+    }
+
+    window.copyQA = (btn, sIdx, qIdx) => {
+      const q = window._lastExam?.sections?.[sIdx]?.questions?.[qIdx];
+      if (!q) return;
+      const opts = (q.options || []).map((o, i) => `${String.fromCharCode(65 + i)}) ${o}`).join("\n");
+      const text = `${q.question}${opts ? "\n" + opts : ""}\nAnswer: ${q.answer}`;
+      navigator.clipboard.writeText(text);
+      btn.textContent = "Copied!";
+      setTimeout(() => { btn.textContent = "Copy"; }, 1200);
+    };
+
+    window.regenQuestion = async (sIdx, qIdx, btn) => {
+      btn.disabled = true;
+      btn.textContent = "...";
+      try {
+        const res = await fetch("/api/regenerate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ exam_id: currentExamId, section_index: sIdx, question_index: qIdx }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Regeneration failed.");
+        renderExam(data);
+      } catch (err) {
+        alert(err.message);
+        btn.disabled = false;
+        btn.textContent = "Regenerate";
+      }
+    };
+
+    document.getElementById("saveOutputBtn").addEventListener("click", () => {
+      if (!window._lastExam) return;
+      const blob = new Blob([JSON.stringify(window._lastExam, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${(window._lastExam.title || "exam_output").replace(/[^a-z0-9_-]+/gi, "_")}.json`;
+      a.click();
+    });
+
+    document.getElementById("exportHistoryBtn").addEventListener("click", async () => {
+      const res = await fetch("/api/history");
+      const data = await res.json();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "exam_history.json";
+      a.click();
+    });
+
+    document.getElementById("clearHistoryBtn").addEventListener("click", async () => {
+      await fetch("/api/history", { method: "DELETE" });
+      document.getElementById("historyList").innerHTML = `<p style="color:var(--muted);">No saved exam papers yet.</p>`;
+    });
+
+    document.getElementById("openHistoryBtn").addEventListener("click", async () => {
+      historyModal.classList.add("open");
+      const list = document.getElementById("historyList");
+      list.innerHTML = "Loading...";
+      const res = await fetch("/api/history");
+      const items = await res.json();
+      if (!items.length) { list.innerHTML = `<p style="color:var(--muted);">No saved exam papers yet.</p>`; return; }
+      list.innerHTML = "";
+      items.forEach(item => {
+        const div = document.createElement("div");
+        div.className = "history-item";
+        div.innerHTML = `
+          <div>
+            <strong>${item.title}</strong>
+            <div style="font-size:0.78rem; color:var(--muted);">${item.created_at || ""} • ${item.difficulty} • ${item.total_marks} Marks</div>
+          </div>
+          <button type="button" class="btn-secondary">Load</button>
+        `;
+        div.querySelector("button").addEventListener("click", async () => {
+          const r = await fetch(`/api/history/${item.id}`);
+          const full = await r.json();
+          tabExamBtn.click();
+          renderExam(full);
+          historyModal.classList.remove("open");
+        });
+        list.appendChild(div);
+      });
+    });
+
+    document.getElementById("chatForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const files = Array.from(pdfInput.files);
+      if (!files.length) { alert("Please select at least one PDF, PPTX, or DOCX file on the left first."); return; }
+      const q = chatInput.value.trim();
+      if (!q) return;
+
+      const userDiv = document.createElement("div");
+      userDiv.className = "msg user";
+      userDiv.textContent = q;
+      chatBox.appendChild(userDiv);
+      chatInput.value = "";
+      chatBox.scrollTop = chatBox.scrollHeight;
+
+      chatSendBtn.disabled = true;
+      chatSendBtn.textContent = "...";
+      try {
+        const fd = new FormData();
+        files.forEach(f => fd.append("files", f));
+        fd.append("question", q);
+        fd.append("history", JSON.stringify(chatHistory));
+        const res = await fetch("/api/chat", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Chat failed.");
+
+        chatHistory.push({ role: "user", content: q }, { role: "assistant", content: data.answer });
+        const botDiv = document.createElement("div");
+        botDiv.className = "msg bot";
+        botDiv.textContent = data.answer;
+        if (data.sources && data.sources.length) {
+          const srcDiv = document.createElement("div");
+          srcDiv.className = "chat-sources";
+          srcDiv.innerHTML = `<strong>Sources:</strong><br/>` + data.sources.map(s => `• ${s}`).join("<br/>");
+          botDiv.appendChild(srcDiv);
+        }
+        chatBox.appendChild(botDiv);
+        chatBox.scrollTop = chatBox.scrollHeight;
+      } catch (err) {
+        const errDiv = document.createElement("div");
+        errDiv.className = "msg bot";
+        errDiv.style.color = "#fca5a5";
+        errDiv.textContent = err.message;
+        chatBox.appendChild(errDiv);
+      } finally {
+        chatSendBtn.disabled = false;
+        chatSendBtn.textContent = "Ask";
+      }
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errorBox.style.display = "none";
+      const files = Array.from(pdfInput.files);
+      if (!files.length) { errorBox.textContent = "Please select at least one PDF, PPTX, or DOCX file."; errorBox.style.display = "block"; return; }
+      const selectedTypes = Array.from(document.querySelectorAll('input[name="qtype"]:checked')).map(c => c.value);
+      if (!selectedTypes.length) { errorBox.textContent = "Select at least one question type."; errorBox.style.display = "block"; return; }
+
+      const fd = new FormData();
+      files.forEach(f => fd.append("files", f));
+      fd.append("exam_title", document.getElementById("examTitle").value);
+      fd.append("institution", document.getElementById("institution").value);
+      fd.append("course_code", document.getElementById("courseCode").value);
+      fd.append("duration", document.getElementById("duration").value);
+      fd.append("topic_filter", document.getElementById("topicFilter").value);
+      fd.append("difficulty", document.getElementById("difficulty").value);
+      fd.append("question_types", JSON.stringify(selectedTypes));
+      fd.append("questions_per_type", autoQCheck.checked ? "0" : qPerTypeInput.value);
+
+      tabExamBtn.click();
+      emptyState.style.display = "none";
+      resultArea.style.display = "none";
+      loaderBox.style.display = "block";
+      startProgress();
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Generating Exam Paper...";
+      try {
+        const res = await fetch("/api/generate", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Generation failed.");
+        stopProgress();
+        renderExam(data);
+      } catch (err) {
+        stopProgress();
+        loaderBox.style.display = "none";
+        emptyState.style.display = "block";
+        errorBox.textContent = err.message;
+        errorBox.style.display = "block";
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Generate Exam Paper";
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+# AI-Based Exam Paper Generator using RAG
+# Requirements — install with: pip install -r requirements.txt
+
+# PDF, PowerPoint & Word text extraction
+pymupdf>=1.23.0
+python-pptx>=1.0.0
+python-docx>=1.1.0
+
+# Vector similarity search (CPU version)
+faiss-cpu>=1.7.4
+
+# LangChain text splitting
+langchain>=0.1.0
+langchain-community>=0.0.20
+langchain-text-splitters>=0.0.1
+
+# Dense sentence embeddings (all-MiniLM-L6-v2)
+sentence-transformers>=2.2.2
+
+# Groq LLM API client
+groq>=0.4.0
+
+# Evaluation metrics
+rouge-score>=0.1.2
+bert-score>=0.3.13
+
+# Linguistic complexity scoring
+textstat>=0.7.3
+
+# Scikit-learn (TF-IDF baseline)
+scikit-learn>=1.3.0
+
+# PDF report generation
+reportlab>=4.0.0
+
+# Core scientific computing
+numpy>=1.24.0
+
+# Jupyter environment
+jupyter>=1.0.0
+ipykernel>=6.0.0
+
+# Web backend & API
+fastapi>=0.115.0
+uvicorn>=0.30.0
+python-multipart>=0.0.9
+requests>=2.31.0
